@@ -1,8 +1,7 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../theme.dart';
-import '../widgets/brand.dart';
 import 'chat_detail_screen.dart';
 
 class ChatsScreen extends StatefulWidget {
@@ -14,144 +13,140 @@ class ChatsScreen extends StatefulWidget {
 
 class _ChatsScreenState extends State<ChatsScreen> {
   final _search = TextEditingController();
-  String query = '';
+  bool _searching = false;
 
   @override
-  void dispose() { _search.dispose(); super.dispose(); }
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final user = widget.state.currentUser!;
-    final q = query.trim().toLowerCase();
+    final q = _search.text.trim().toLowerCase();
     final threads = widget.state.threads.where((t) {
       if (q.isEmpty) return true;
-      return t.name.toLowerCase().contains(q) || t.lastMessage.toLowerCase().contains(q) || t.roleLabel.toLowerCase().contains(q);
+      return t.name.toLowerCase().contains(q) ||
+          t.lastMessage.toLowerCase().contains(q) ||
+          t.roleLabel.toLowerCase().contains(q);
     }).toList();
 
     return Scaffold(
-      backgroundColor: EtchColors.bg,
-      body: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
-            decoration: const BoxDecoration(
-              gradient: EtchGradients.sunset,
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const EtchLogo(height: 40, variant: EtchLogoVariant.white),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-                        child: Text(user.roleLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
-                      ),
-                      const SizedBox(width: 8),
-                      CircleAvatar(radius: 18, backgroundColor: Colors.white, child: Text(user.initials, style: const TextStyle(color: EtchColors.blueDeep, fontWeight: FontWeight.w800, fontSize: 12))),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Text('Messages', style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 14, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 4),
-                  const Text('Your personal tutorials', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
-                  const SizedBox(height: 16),
-                  TextField(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
+        scrolledUnderElevation: 0.5,
+        titleSpacing: 20,
+        title: const Text(
+          'etch',
+          style: TextStyle(
+            color: EtchColors.blue,
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: Icon(_searching ? Icons.close : Icons.search, color: EtchColors.ink),
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              if (!_searching) _search.clear();
+            }),
+          ),
+          IconButton(
+            icon: const Icon(Icons.more_vert, color: EtchColors.ink),
+            onPressed: () => _openMenu(context),
+          ),
+          const SizedBox(width: 4),
+        ],
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(_searching ? 64 : 1),
+          child: Column(
+            children: [
+              if (_searching)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: TextField(
                     controller: _search,
-                    onChanged: (v) => setState(() => query = v),
-                    style: const TextStyle(color: EtchColors.ink),
+                    autofocus: true,
+                    onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      hintText: 'Search chats or username...',
-                      prefixIcon: const Icon(Icons.search_rounded, color: EtchColors.muted),
-                      suffixIcon: query.isNotEmpty ? IconButton(icon: const Icon(Icons.close_rounded), onPressed: () { _search.clear(); setState(() => query = ''); }) : null,
+                      hintText: 'Search chats or names...',
+                      prefixIcon: const Icon(Icons.search, size: 20, color: EtchColors.muted),
                       filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Colors.white, width: 1)),
+                      fillColor: const Color(0xFFF3F5F8),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: EtchColors.blue, width: 1)),
                     ),
                   ),
-                ],
-              ),
-            ),
+                ),
+              const Divider(height: 1, thickness: 1, color: Color(0xFFECEFF3)),
+            ],
           ),
-          Expanded(
-            child: threads.isEmpty
-                ? _EmptyState(query: query)
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-                    itemCount: threads.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, i) {
-                      final t = threads[i];
-                      return _ChatTile(
-                        thread: t,
-                        onTap: () async {
-                          widget.state.markRead(t.id);
-                          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatDetailScreen(state: widget.state, threadId: t.id)));
-                          setState(() {});
-                        },
-                      );
-                    },
-                  ),
-          ),
-        ],
+        ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showNewChat(context),
+      body: threads.isEmpty
+          ? _EmptyChats(searching: q.isNotEmpty)
+          : ListView.builder(
+              itemCount: threads.length,
+              itemBuilder: (context, i) {
+                final t = threads[i];
+                return _ChatTile(
+                  thread: t,
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => ChatDetailScreen(state: widget.state, threadId: t.id)),
+                    );
+                    setState(() {});
+                  },
+                );
+              },
+            ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _openNewChat(context),
         backgroundColor: EtchColors.blue,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.chat_rounded),
-        label: const Text('New chat', style: TextStyle(fontWeight: FontWeight.w800)),
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: const Icon(Icons.chat_bubble_rounded),
       ),
     );
   }
 
-  void _showNewChat(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    showModalBottomSheet(
+  void _openMenu(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 36, height: 4, margin: const EdgeInsets.only(bottom: 8), decoration: BoxDecoration(color: const Color(0xFFD9DEE6), borderRadius: BorderRadius.circular(99))),
+              ListTile(leading: const Icon(Icons.person_add_alt_1, color: EtchColors.blue), title: const Text('New chat'), onTap: () { Navigator.pop(ctx); _openNewChat(context); }),
+              ListTile(leading: const Icon(Icons.group_add_outlined, color: EtchColors.blue), title: const Text('New class (coming soon)'), onTap: () => Navigator.pop(ctx)),
+              ListTile(leading: const Icon(Icons.settings_outlined, color: EtchColors.muted), title: const Text('Settings (coming soon)'), onTap: () => Navigator.pop(ctx)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openNewChat(BuildContext context) {
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (context) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Center(child: Container(width: 44, height: 5, decoration: BoxDecoration(color: EtchColors.line, borderRadius: BorderRadius.circular(99)))),
-            const SizedBox(height: 20),
-            const Text('Start a personal chat', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: EtchColors.ink)),
-            const SizedBox(height: 6),
-            const Text('Search by username or name to start a tutorial conversation.', style: TextStyle(color: EtchColors.muted, height: 1.5)),
-            const SizedBox(height: 16),
-            TextField(controller: nameCtrl, decoration: const InputDecoration(hintText: 'Search username or name...', prefixIcon: Icon(Icons.alternate_email_rounded))),
-            const SizedBox(height: 14),
-            PrimaryBtn(label: 'Start chat', onPressed: () {
-              final name = nameCtrl.text.trim();
-              Navigator.pop(context);
-              if (name.isEmpty) return;
-              final id = 'new_${DateTime.now().millisecondsSinceEpoch}';
-              widget.state.threads.insert(0, ChatThread(
-                id: id,
-                name: name,
-                roleLabel: 'Personal tutorial',
-                lastMessage: 'Say hi and start learning.',
-                time: 'Now',
-                unread: 0,
-                online: false,
-                messages: const [],
-              ));
-              setState(() {});
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatDetailScreen(state: widget.state, threadId: id)));
-            }),
-          ]),
-        );
-      },
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => _NewChatSheet(state: widget.state),
     );
   }
 }
@@ -165,79 +160,229 @@ class _ChatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: EtchColors.line)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
-            Stack(
-              children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor: thread.isClass ? const Color(0xFFFFF0E6) : EtchColors.bubbleOwn,
-                  child: thread.isClass
-                      ? const Icon(Icons.groups_rounded, color: EtchColors.orangeDeep)
-                      : Text(_initials(thread.name), style: const TextStyle(color: EtchColors.blueDeep, fontWeight: FontWeight.w800)),
-                ),
-                if (thread.online)
-                  Positioned(
-                    right: 1, bottom: 1,
-                    child: Container(width: 14, height: 14, decoration: BoxDecoration(color: EtchColors.green, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2))),
-                  ),
-              ],
-            ),
+            _Avatar(name: thread.name, size: 54, online: thread.online),
             const SizedBox(width: 14),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: Text(thread.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: EtchColors.ink))),
-                  Text(thread.time, style: TextStyle(fontSize: 12, color: thread.unread > 0 ? EtchColors.blue : EtchColors.muted, fontWeight: thread.unread > 0 ? FontWeight.w700 : FontWeight.w500)),
-                ]),
-                const SizedBox(height: 4),
-                Text(thread.roleLabel, style: const TextStyle(fontSize: 12, color: EtchColors.blueDeep, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 4),
-                Row(children: [
-                  Expanded(child: Text(thread.lastMessage, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: EtchColors.muted, fontSize: 13))),
-                  if (thread.unread > 0)
-                    Container(
-                      margin: const EdgeInsets.only(left: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(color: EtchColors.blue, borderRadius: BorderRadius.circular(999)),
-                      child: Text('${thread.unread}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-                    ),
-                ]),
-              ]),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          thread.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: EtchColors.ink),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        thread.time,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: thread.unread > 0 ? FontWeight.w700 : FontWeight.w500,
+                          color: thread.unread > 0 ? EtchColors.blue : EtchColors.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          thread.lastMessage.isEmpty ? 'Start a conversation' : thread.lastMessage,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 14, color: thread.unread > 0 ? EtchColors.ink.withValues(alpha: 0.75) : EtchColors.muted, height: 1.3),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (thread.unread > 0)
+                        Container(
+                          constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: EtchColors.blue, borderRadius: BorderRadius.circular(99)),
+                          alignment: Alignment.center,
+                          child: Text('${thread.unread}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.name, this.size = 48, this.online = false});
+  final String name;
+  final double size;
+  final bool online;
+
+  @override
+  Widget build(BuildContext context) {
+    final initials = _initials(name);
+    final color = _avatarColor(name);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(color: color.withValues(alpha: 0.16), shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: Text(initials, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: size * 0.34)),
+        ),
+        if (online)
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              width: size * 0.26,
+              height: size * 0.26,
+              decoration: BoxDecoration(
+                color: const Color(0xFF35C46A),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   static String _initials(String name) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return '?';
-    if (parts.length == 1) return parts.first[0].toUpperCase();
-    return (parts.first[0] + parts.last[0]).toUpperCase();
+    if (parts.length == 1) return parts.first.characters.first.toUpperCase();
+    return (parts[0].characters.first + parts[1].characters.first).toUpperCase();
+  }
+
+  static Color _avatarColor(String name) {
+    const palette = [EtchColors.blue, EtchColors.orangeDeep, Color(0xFF1AAE8A), Color(0xFF7A5AF8), Color(0xFFDB5A8C), Color(0xFF2E9AD6)];
+    var hash = 0;
+    for (final c in name.codeUnits) { hash = (hash + c) & 0xFFFF; }
+    return palette[hash % palette.length];
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.query});
-  final String query;
+class _EmptyChats extends StatelessWidget {
+  const _EmptyChats({required this.searching});
+  final bool searching;
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 80, height: 80, decoration: BoxDecoration(color: EtchColors.bubbleOwn, borderRadius: BorderRadius.circular(24)), child: const Icon(Icons.chat_bubble_outline_rounded, color: EtchColors.blueDeep, size: 38)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72, height: 72,
+              decoration: BoxDecoration(color: EtchColors.blue.withValues(alpha: 0.08), shape: BoxShape.circle),
+              child: const Icon(Icons.chat_bubble_outline_rounded, color: EtchColors.blue, size: 34),
+            ),
+            const SizedBox(height: 16),
+            Text(searching ? 'No chats found' : 'No chats yet', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: EtchColors.ink)),
+            const SizedBox(height: 8),
+            Text(
+              searching ? 'Try a different name or message.' : 'Tap the message button to start a personal tutorial chat.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: EtchColors.muted, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NewChatSheet extends StatefulWidget {
+  const _NewChatSheet({required this.state});
+  final AppState state;
+  @override
+  State<_NewChatSheet> createState() => _NewChatSheetState();
+}
+
+class _NewChatSheetState extends State<_NewChatSheet> {
+  final _name = TextEditingController();
+  bool asTutor = false;
+  @override
+  void dispose() { _name.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: const Color(0xFFD9DEE6), borderRadius: BorderRadius.circular(99)))),
+          const SizedBox(height: 18),
+          const Text('New chat', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: EtchColors.ink)),
+          const SizedBox(height: 6),
+          const Text('Start a personal tutorial by searching a name or username.', style: TextStyle(color: EtchColors.muted, height: 1.45)),
           const SizedBox(height: 16),
-          Text(query.isEmpty ? 'No chats yet' : 'No results for "$query"', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: EtchColors.ink)),
-          const SizedBox(height: 8),
-          Text(query.isEmpty ? 'Start a personal tutorial chat with a student or tutor.' : 'Try a different name or username.', textAlign: TextAlign.center, style: const TextStyle(color: EtchColors.muted, height: 1.6)),
-        ]),
+          TextField(
+            controller: _name,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(hintText: 'Name or username', prefixIcon: Icon(Icons.person_search_outlined)),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            ChoiceChip(
+              label: const Text('Tutor'),
+              selected: asTutor,
+              onSelected: (_) => setState(() => asTutor = true),
+              selectedColor: EtchColors.blue.withValues(alpha: 0.12),
+              labelStyle: TextStyle(color: asTutor ? EtchColors.blue : EtchColors.muted, fontWeight: FontWeight.w700),
+              side: BorderSide(color: asTutor ? EtchColors.blue : EtchColors.line),
+            ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: const Text('Student'),
+              selected: !asTutor,
+              onSelected: (_) => setState(() => asTutor = false),
+              selectedColor: EtchColors.orange.withValues(alpha: 0.14),
+              labelStyle: TextStyle(color: !asTutor ? EtchColors.orangeDeep : EtchColors.muted, fontWeight: FontWeight.w700),
+              side: BorderSide(color: !asTutor ? EtchColors.orangeDeep : EtchColors.line),
+            ),
+          ]),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton(
+              onPressed: () {
+                final name = _name.text.trim();
+                if (name.isEmpty) return;
+                final thread = widget.state.startChat(name, asTutor: asTutor);
+                Navigator.pop(context);
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatDetailScreen(state: widget.state, threadId: thread.id)));
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: EtchColors.blue,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              child: const Text('Start chat'),
+            ),
+          ),
+        ],
       ),
     );
   }

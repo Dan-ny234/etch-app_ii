@@ -18,7 +18,7 @@ class ChatService {
         .map((s) => s.docs.map((d) => ChatThread.fromMap(d.id, d.data())).toList());
   }
 
-  Stream<List<ChatMessage>> watchMessages(String threadId) {
+  Stream<List<ChatMessage>> watchMessages(String threadId, {String? currentUserId}) {
     if (!firebaseReady) return const Stream.empty();
     return db
         .collection('threads')
@@ -26,32 +26,56 @@ class ChatService {
         .collection('messages')
         .orderBy('createdAt')
         .snapshots()
-        .map((s) => s.docs.map((d) => ChatMessage.fromMap(d.id, d.data())).toList());
+        .map((s) => s.docs
+            .map((d) => ChatMessage.fromMap(d.id, d.data(), currentUserId: currentUserId))
+            .toList());
   }
 
-  Future<String> createOrGetDirectThread({required EtchUser me, required String otherUserId, required String otherName, required String otherRole}) async {
+  Future<String> createOrGetDirectThread({
+    required EtchUser me,
+    required String otherUserId,
+    required String otherName,
+    required String otherRole,
+  }) async {
     if (!firebaseReady) throw StateError('Firebase not configured');
     final id = _directId(me.id ?? me.email, otherUserId);
-    final ref = db.collection('threads').doc(id);
-    final snap = await ref.get();
-    if (!snap.exists) {
-      await ref.set({
-        'id': id,
-        'name': otherName,
-        'roleLabel': otherRole,
-        'lastMessage': 'Say hi and start learning.',
-        'time': '',
-        'unreadBy': <String, int>{me.id ?? '': 0, otherUserId: 0},
-        'memberIds': [me.id, otherUserId],
-        'memberNames': {me.id: me.name, otherUserId: otherName},
-        'isClass': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    }
+    await createThreadDocument(
+      id: id,
+      name: otherName,
+      roleLabel: otherRole,
+      memberIds: [me.id ?? '', otherUserId],
+    );
     return id;
   }
 
-  Future<void> sendMessage({required String threadId, required String senderId, required String text}) async {
+  Future<void> createThreadDocument({
+    required String id,
+    required String name,
+    required String roleLabel,
+    required List<String> memberIds,
+  }) async {
+    if (!firebaseReady) return;
+    final ref = db.collection('threads').doc(id);
+    final snap = await ref.get();
+    if (snap.exists) return;
+    await ref.set({
+      'id': id,
+      'name': name,
+      'roleLabel': roleLabel,
+      'lastMessage': 'Say hi and start learning.',
+      'time': '',
+      'unreadBy': {for (final m in memberIds) m: 0},
+      'memberIds': memberIds,
+      'isClass': false,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> sendMessage({
+    required String threadId,
+    required String senderId,
+    required String text,
+  }) async {
     if (!firebaseReady) return;
     final now = DateTime.now();
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -75,7 +99,12 @@ class ChatService {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return [];
     // Simple prefix search by nameLower/usernameLower; requires stored fields.
-    final snap = await db.collection('users').where('nameLower', isGreaterThanOrEqualTo: q).where('nameLower', isLessThanOrEqualTo: '$q\uf8ff').limit(20).get();
+    final snap = await db
+        .collection('users')
+        .where('nameLower', isGreaterThanOrEqualTo: q)
+        .where('nameLower', isLessThanOrEqualTo: '$q\uf8ff')
+        .limit(20)
+        .get();
     return snap.docs.map((d) => EtchUser.fromMap(d.data())).toList();
   }
 

@@ -233,7 +233,7 @@ class AppState extends ChangeNotifier {
   void watchMessages(String threadId) {
     final uid = currentUser?.id;
     if (uid == null || !firebaseReady || _messageSubs.containsKey(threadId)) return;
-    _messageSubs[threadId] = _chat.watchMessages(threadId).listen((msgs) {
+    _messageSubs[threadId] = _chat.watchMessages(threadId, currentUserId: uid).listen((msgs) {
       final index = threads.indexWhere((t) => t.id == threadId);
       if (index == -1) return;
       final t = threads[index];
@@ -253,20 +253,78 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  static const Set<String> _demoThreadIds = {'c1', 'c2', 'c3', 'c4'};
+
+  bool _isRemoteThread(String threadId) =>
+      !threadId.startsWith('local_') && !_demoThreadIds.contains(threadId);
+
+  List<ChatMessage> messagesFor(String threadId) {
+    final index = threads.indexWhere((t) => t.id == threadId);
+    if (index == -1) return const [];
+    return threads[index].messages;
+  }
+
+  void stopWatchingMessages(String threadId) {
+    final sub = _messageSubs.remove(threadId);
+    sub?.cancel();
+  }
+
+  ChatThread startChat(String name, {bool asTutor = false}) {
+    final clean = name.trim();
+    final existing = threads.where((t) => t.name.toLowerCase() == clean.toLowerCase());
+    if (existing.isNotEmpty) return existing.first;
+
+    final roleLabel = asTutor ? 'Tutor' : 'Student';
+    final remote = firebaseReady && currentUser?.id != null;
+    final id = remote
+        ? 'chat_${DateTime.now().millisecondsSinceEpoch}'
+        : 'local_${DateTime.now().millisecondsSinceEpoch}';
+    final thread = ChatThread(
+      id: id,
+      name: _title(clean),
+      roleLabel: roleLabel,
+      lastMessage: 'Say hi and start learning.',
+      time: _nowTime(),
+      unread: 0,
+      online: false,
+      messages: const [],
+    );
+    threads.insert(0, thread);
+    notifyListeners();
+    if (remote) {
+      unawaited(_chat.createThreadDocument(
+        id: id,
+        name: thread.name,
+        roleLabel: roleLabel,
+        memberIds: [currentUser!.id!],
+      ));
+      watchMessages(id);
+    }
+    return thread;
+  }
+
+  static String _nowTime() {
+    final now = DateTime.now();
+    final h = now.hour.toString().padLeft(2, '0');
+    final m = now.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
   Future<void> sendMessage(String threadId, String text) async {
     final index = threads.indexWhere((t) => t.id == threadId);
     if (index == -1) return;
     final t = threads[index];
-    final now = DateTime.now();
-    final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final time = _nowTime();
+    final tempId = 'local_${DateTime.now().microsecondsSinceEpoch}';
+    final msg = ChatMessage(
+      id: tempId,
+      text: text,
+      fromMe: true,
+      time: time,
+      status: firebaseReady ? MessageStatus.sending : MessageStatus.sent,
+    );
 
-    if (firebaseReady && currentUser?.id != null && !threadId.startsWith('local_') && !threadId.startsWith('c')) {
-      await _chat.sendMessage(threadId: threadId, senderId: currentUser!.id!, text: text);
-      return;
-    }
-
-    // local/demo
-    final msg = ChatMessage(id: 'm${DateTime.now().millisecondsSinceEpoch}', text: text, fromMe: true, time: time, status: MessageStatus.sent);
+    // Optimistic local update: show the message immediately.
     threads[index] = ChatThread(
       id: t.id,
       name: t.name,
@@ -278,6 +336,39 @@ class AppState extends ChangeNotifier {
       messages: [...t.messages, msg],
       isClass: t.isClass,
       memberIds: t.memberIds,
+    );
+    notifyListeners();
+
+    final uid = currentUser?.id;
+    if (!firebaseReady || uid == null || !_isRemoteThread(threadId)) return;
+
+    try {
+      await _chat.sendMessage(threadId: threadId, senderId: uid, text: text);
+      _updateMessageStatus(threadId, tempId, MessageStatus.sent);
+    } catch (_) {
+      // Keep the optimistic message visible; the Firestore stream reconciles on reconnect.
+    }
+  }
+
+  void _updateMessageStatus(String threadId, String messageId, MessageStatus status) {
+    final i = threads.indexWhere((t) => t.id == threadId);
+    if (i == -1) return;
+    final cur = threads[i];
+    threads[i] = ChatThread(
+      id: cur.id,
+      name: cur.name,
+      roleLabel: cur.roleLabel,
+      lastMessage: cur.lastMessage,
+      time: cur.time,
+      unread: cur.unread,
+      online: cur.online,
+      messages: cur.messages
+          .map((m) => m.id == messageId
+              ? ChatMessage(id: m.id, text: m.text, fromMe: m.fromMe, time: m.time, status: status, senderId: m.senderId)
+              : m)
+          .toList(),
+      isClass: cur.isClass,
+      memberIds: cur.memberIds,
     );
     notifyListeners();
   }
