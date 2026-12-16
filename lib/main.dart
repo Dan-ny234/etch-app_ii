@@ -1,22 +1,53 @@
 import 'package:flutter/material.dart';
 import 'theme.dart';
-import 'screens/app_shell.dart';
+import 'app_state.dart';
+import 'screens/intro_screen.dart';
+import 'screens/auth/welcome_auth_screen.dart';
+import 'screens/home_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const EtchApp());
 }
 
-class EtchApp extends StatelessWidget {
+class EtchApp extends StatefulWidget {
   const EtchApp({super.key});
+  @override
+  State<EtchApp> createState() => _EtchAppState();
+}
+
+class _EtchAppState extends State<EtchApp> {
+  final AppState state = AppState();
+  bool showIntro = true;
+
+  @override
+  void dispose() {
+    state.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Etch',
-      debugShowCheckedModeBanner: false,
-      theme: EtchTheme.light,
-      home: const AppShell(),
+    return AnimatedBuilder(
+      animation: state,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'Etch',
+          debugShowCheckedModeBanner: false,
+          theme: EtchTheme.light,
+          home: _buildHome(),
+        );
+      },
     );
+  }
+
+  Widget _buildHome() {
+    if (showIntro) {
+      return IntroScreen(onContinue: () => setState(() => showIntro = false));
+    }
+    if (state.currentUser == null) {
+      return WelcomeAuthScreen(state: state);
+    }
+    return HomeShell(state: state);
   }
 }
