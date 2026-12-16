@@ -45,9 +45,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 children: [
                   Row(
                     children: [
-                      const EtchLogoMark(size: 38, light: true),
-                      const SizedBox(width: 10),
-                      const EtchWordmark(light: true, size: 28),
+                      const EtchLogo(height: 40, variant: EtchLogoVariant.white),
                       const Spacer(),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

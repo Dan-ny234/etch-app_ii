@@ -18,11 +18,7 @@ class WelcomeAuthScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 10),
-              Row(children: const [
-                EtchLogoMark(size: 44, light: true),
-                SizedBox(width: 12),
-                EtchWordmark(light: true),
-              ]),
+              const EtchLogo(height: 52, variant: EtchLogoVariant.white),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.all(24),

@@ -114,9 +114,9 @@ class _ProfileScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: EtchColors.line)),
             child: const Row(children: [
-              EtchLogoMark(size: 40),
+              EtchLogo(height: 38, variant: EtchLogoVariant.blue),
               SizedBox(width: 12),
-              Expanded(child: Text('Placeholder logo is in use. Upload your logo file and I\'ll wire it into the app (splash, auth, and app icon).', style: TextStyle(color: EtchColors.muted, height: 1.5))),
+              Expanded(child: Text('Etch — personal tutorials, one chat at a time. Contact: etch0903@gmail.com', style: TextStyle(color: EtchColors.muted, height: 1.5))),
             ]),
           ),
         ],

@@ -1,6 +1,25 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 
+enum EtchLogoVariant { blue, white }
+
+class EtchLogo extends StatelessWidget {
+  const EtchLogo({super.key, this.height = 44, this.variant = EtchLogoVariant.blue});
+  final double height;
+  final EtchLogoVariant variant;
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = variant == EtchLogoVariant.blue ? 'assets/images/logo.png' : 'assets/images/logo2.png';
+    return Image.asset(
+      asset,
+      height: height,
+      fit: BoxFit.contain,
+      semanticLabel: 'Etch',
+    );
+  }
+}
+
 class EtchLogoMark extends StatelessWidget {
   const EtchLogoMark({super.key, this.size = 44, this.light = false});
   final double size;
@@ -8,19 +27,8 @@ class EtchLogoMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Placeholder mark until the real logo asset is uploaded.
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: light ? Colors.white : EtchColors.blue,
-        borderRadius: BorderRadius.circular(size * 0.28),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: light ? 0.08 : 0.15), blurRadius: 18, offset: const Offset(0, 8)),
-        ],
-      ),
-      child: Icon(Icons.edit_rounded, color: light ? EtchColors.blue : Colors.white, size: size * 0.52),
-    );
+    // Use the white variant on colored/dark backgrounds, blue variant on light backgrounds.
+    return EtchLogo(height: size, variant: light ? EtchLogoVariant.white : EtchLogoVariant.blue);
   }
 }
 
@@ -30,6 +38,7 @@ class EtchWordmark extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) {
+    // Wordmark is included in the logo asset; keep as optional fallback if needed.
     return Text(
       'Etch',
       style: TextStyle(
@@ -54,7 +63,6 @@ class SunsetBackground extends StatelessWidget {
           const Positioned(top: -40, right: -20, child: _Glow(size: 180, color: Color(0x33FFFFFF))),
           const Positioned(top: 120, left: -30, child: _Glow(size: 140, color: Color(0x22FFFFFF))),
           const Positioned(bottom: 120, right: 20, child: _Glow(size: 120, color: Color(0x1AFFFFFF))),
-          // subtle math icons (animated feel hinted; static for now)
           const Positioned(top: 90, right: 28, child: _MathFloat(icon: Icons.functions_rounded, angle: -0.2)),
           const Positioned(top: 180, left: 24, child: _MathFloat(icon: Icons.calculate_outlined, angle: 0.15)),
           const Positioned(bottom: 220, right: 34, child: _MathFloat(icon: Icons.square_foot_rounded, angle: 0.1)),

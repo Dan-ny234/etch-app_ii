@@ -44,11 +44,7 @@ class _IntroScreenState extends State<IntroScreen> with SingleTickerProviderStat
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 24),
-                    Row(children: const [
-                      EtchLogoMark(size: 46, light: true),
-                      SizedBox(width: 12),
-                      EtchWordmark(light: true, size: 34),
-                    ]),
+                    const EtchLogo(height: 54, variant: EtchLogoVariant.white),
                     const Spacer(),
                     const Text(
                       'Learn together.\nChat personally.',
