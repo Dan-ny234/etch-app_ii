@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../../app_state.dart';
 import '../../models.dart';
 import '../../theme.dart';
@@ -17,8 +17,10 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _form = GlobalKey<FormState>();
   final name = TextEditingController();
+  final username = TextEditingController();
   final phone = TextEditingController();
   final email = TextEditingController();
+  final password = TextEditingController();
   final school = TextEditingController();
   final interests = TextEditingController();
   final subjects = TextEditingController();
@@ -27,10 +29,12 @@ class _SignupScreenState extends State<SignupScreen> {
   final bio = TextEditingController();
   String level = 'Secondary';
   bool agree = true;
+  bool obscure = true;
+  bool loading = false;
 
   @override
   void dispose() {
-    for (final c in [name, phone, email, school, interests, subjects, qualification, experience, bio]) {
+    for (final c in [name, username, phone, email, password, school, interests, subjects, qualification, experience, bio]) {
       c.dispose();
     }
     super.dispose();
@@ -76,11 +80,24 @@ class _SignupScreenState extends State<SignupScreen> {
                       _label('Full name'),
                       TextFormField(controller: name, textCapitalization: TextCapitalization.words, decoration: _dec('e.g. Chidinma Eze', Icons.person_outline_rounded), validator: _req),
                       const SizedBox(height: 14),
+                      _label('Username'),
+                      TextFormField(controller: username, decoration: _dec('e.g. chidinma_learns', Icons.alternate_email_rounded), validator: _username),
+                      const SizedBox(height: 14),
                       _label('Phone number'),
                       TextFormField(controller: phone, keyboardType: TextInputType.phone, decoration: _dec('e.g. +234 801 234 5678', Icons.phone_outlined), validator: _req),
                       const SizedBox(height: 14),
                       _label('Email address'),
                       TextFormField(controller: email, keyboardType: TextInputType.emailAddress, decoration: _dec('you@example.com', Icons.mail_outline_rounded), validator: _email),
+                      const SizedBox(height: 14),
+                      _label('Password'),
+                      TextFormField(
+                        controller: password,
+                        obscureText: obscure,
+                        decoration: _dec('Create a password', Icons.lock_outline_rounded).copyWith(
+                          suffixIcon: IconButton(onPressed: () => setState(() => obscure = !obscure), icon: Icon(obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined)),
+                        ),
+                        validator: _password,
+                      ),
                       const SizedBox(height: 14),
                       if (isStudent) ...[
                         _label('School / institution (optional)'),
@@ -119,7 +136,8 @@ class _SignupScreenState extends State<SignupScreen> {
                       const SizedBox(height: 22),
                       PrimaryBtn(
                         label: 'Continue',
-                        onPressed: () {
+                        loading: loading,
+                        onPressed: () async {
                           if (!_form.currentState!.validate()) return;
                           if (!agree) {
                             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please agree to the Terms and Privacy Policy.')));
@@ -127,6 +145,7 @@ class _SignupScreenState extends State<SignupScreen> {
                           }
                           final data = <String, dynamic>{
                             'name': name.text.trim(),
+                            'username': username.text.trim().toLowerCase(),
                             'phone': phone.text.trim(),
                             'email': email.text.trim(),
                             'school': school.text.trim(),
@@ -137,8 +156,15 @@ class _SignupScreenState extends State<SignupScreen> {
                             'experience': experience.text.trim(),
                             'bio': bio.text.trim(),
                           };
-                          widget.state.startSignup(role: widget.role, data: data);
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => VerifyCodeScreen(state: widget.state)));
+                          setState(() => loading = true);
+                          final res = await widget.state.startSignup(role: widget.role, data: data, password: password.text);
+                          if (!context.mounted) return;
+                          setState(() => loading = false);
+                          if (res.ok) {
+                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => VerifyCodeScreen(state: widget.state)));
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.message ?? 'Could not start signup.')));
+                          }
                         },
                       ),
                       const SizedBox(height: 14),
@@ -170,6 +196,17 @@ class _SignupScreenState extends State<SignupScreen> {
   String? _email(String? v) {
     if (v == null || v.trim().isEmpty) return 'Email is required';
     if (!v.contains('@') || !v.contains('.')) return 'Enter a valid email address';
+    return null;
+  }
+  String? _username(String? v) {
+    if (v == null || v.trim().isEmpty) return 'Username is required';
+    if (v.trim().length < 3) return 'Username is too short';
+    if (!RegExp(r'^[a-zA-Z0-9_\.]+$').hasMatch(v.trim())) return 'Use letters, numbers, underscore, or dot';
+    return null;
+  }
+  String? _password(String? v) {
+    if (v == null || v.isEmpty) return 'Password is required';
+    if (v.length < 6) return 'Password must be at least 6 characters';
     return null;
   }
 }

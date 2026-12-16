@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../app_state.dart';
 import '../../models.dart';
 import '../../theme.dart';
@@ -79,14 +79,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       loading: loading,
                       onPressed: () async {
                         setState(() { loading = true; error = null; });
-                        await Future<void>.delayed(const Duration(milliseconds: 600));
-                        final ok = widget.state.login(email: email.text, password: password.text);
+                        final res = await widget.state.login(email: email.text, password: password.text);
                         if (!context.mounted) return;
                         setState(() => loading = false);
-                        if (ok) {
+                        if (res.ok) {
                           Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => HomeShell(state: widget.state)), (r) => false);
                         } else {
-                          setState(() => error = 'Enter your email and password to continue.');
+                          setState(() => error = res.message ?? 'Enter your email and password to continue.');
                         }
                       },
                     ),
@@ -94,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: EtchColors.line)),
-                      child: const Text('Demo mode: authentication is local for now. Firebase Auth (email + code) can be connected next.', style: TextStyle(color: EtchColors.muted, height: 1.5, fontSize: 13)),
+                      child: Text(widget.state.firebaseReady ? 'Firebase is connected. Log in with your account.' : 'Demo mode: authentication is local for now. Configure Firebase to enable real accounts.', style: const TextStyle(color: EtchColors.muted, height: 1.5, fontSize: 13)),
                     ),
                   ],
                 ),

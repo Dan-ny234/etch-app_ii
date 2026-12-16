@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../app_state.dart';
 import '../../theme.dart';
 import '../../widgets/brand.dart';
@@ -86,24 +86,24 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
                       onPressed: () async {
                         if (code.length != 6) { setState(() => error = 'Enter the 6-digit code.'); return; }
                         setState(() { loading = true; error = null; });
-                        await Future<void>.delayed(const Duration(milliseconds: 700));
-                        final ok = widget.state.verifyCode(code);
+                        final res = await widget.state.verifyCode(code);
                         if (!context.mounted) return;
                         setState(() => loading = false);
-                        if (ok) {
+                        if (res.ok) {
                           Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => HomeShell(state: widget.state)), (r) => false);
                         } else {
-                          setState(() => error = 'That code is incorrect. Please try again.');
+                          setState(() => error = res.message ?? 'That code is incorrect. Please try again.');
                         }
                       },
                     ),
                     const SizedBox(height: 14),
                     TextButton(
-                      onPressed: () {
-                        final newCode = widget.state.generateCode();
-                        widget.state.pendingCode = newCode;
+                      onPressed: () async {
+                        final res = await widget.state.resendCode();
+                        if (!context.mounted) return;
+                        final msg = res.message ?? (res.code != null ? 'A new code was sent to $email (demo code: ${res.code}).' : 'A new code was sent to $email.');
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
                         setState(() {});
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('A new code was sent to $email (demo code: $newCode).')));
                       },
                       child: const Text('Resend code', style: TextStyle(color: EtchColors.blueDeep, fontWeight: FontWeight.w700)),
                     ),
@@ -114,7 +114,7 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         const Icon(Icons.info_outline_rounded, color: EtchColors.blueDeep, size: 20),
                         const SizedBox(width: 10),
-                        Expanded(child: Text('Demo mode: email sending is not connected yet. Use this code to continue: $demoCode', style: const TextStyle(color: EtchColors.blueDeep, height: 1.5, fontSize: 13, fontWeight: FontWeight.w600))),
+                        Expanded(child: Text(demoCode.isNotEmpty ? 'Demo mode: email sending is not connected yet. Use this code to continue: $demoCode' : 'If Firebase email delivery is not configured, connect a Cloud Function / email provider to send codes.', style: const TextStyle(color: EtchColors.blueDeep, height: 1.5, fontSize: 13, fontWeight: FontWeight.w600))),
                       ]),
                     ),
                   ],

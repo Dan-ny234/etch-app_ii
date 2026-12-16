@@ -1,12 +1,19 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'theme.dart';
 import 'app_state.dart';
 import 'screens/intro_screen.dart';
 import 'screens/auth/welcome_auth_screen.dart';
 import 'screens/home_shell.dart';
+import 'package:firebase_core/firebase_core.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Firebase is used when configured (flutterfire). If not configured, app runs in demo mode.
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {
+    // no-op: demo mode
+  }
   runApp(const EtchApp());
 }
 

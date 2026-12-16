@@ -1,16 +1,27 @@
-import 'dart:math';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'models.dart';
+import 'services/auth_service.dart';
+import 'services/chat_service.dart';
 
 class AppState extends ChangeNotifier {
+  final AuthService _auth = AuthService();
+  final ChatService _chat = ChatService();
+
   EtchUser? currentUser;
   bool seenIntro = false;
+  bool busy = false;
 
   // auth flow temp
   UserRole pendingRole = UserRole.student;
   Map<String, dynamic> pendingSignup = {};
   String? pendingCode;
   String? pendingCodeEmail;
+  String? pendingPassword;
+  String? lastAuthMessage;
+
+  StreamSubscription? _threadsSub;
+  final Map<String, StreamSubscription> _messageSubs = {};
 
   final List<ChatThread> threads = [
     ChatThread(
@@ -26,14 +37,14 @@ class AppState extends ChangeNotifier {
         ChatMessage(id: 'm2', text: 'Yes ma\'am. I revised quadratic equations.', fromMe: true, time: '09:12', status: MessageStatus.read),
         ChatMessage(id: 'm3', text: 'Perfect. We\'ll start from factorization then move to word problems.', fromMe: false, time: '09:13'),
         ChatMessage(id: 'm4', text: 'I got confused on question 3 yesterday.', fromMe: true, time: '09:15', status: MessageStatus.read),
-        ChatMessage(id: 'm5', text: 'No problem — send a photo and I\'ll walk you through it.', fromMe: false, time: '09:16'),
+        ChatMessage(id: 'm5', text: 'No problem - send a photo and I\'ll walk you through it.', fromMe: false, time: '09:16'),
         ChatMessage(id: 'm6', text: 'Great work today. Try question 5 before our next class.', fromMe: false, time: '10:24'),
       ],
     ),
     ChatThread(
       id: 'c2',
       name: 'Physics Study Room',
-      roleLabel: 'Group • 12 members',
+      roleLabel: 'Group - 12 members',
       lastMessage: 'Daniel: The formula sheet is in the files tab.',
       time: '09:41',
       unread: 0,
@@ -74,26 +85,54 @@ class AppState extends ChangeNotifier {
     ),
   ];
 
-  String generateCode() {
-    final r = Random();
-    return (100000 + r.nextInt(900000)).toString();
-  }
+  bool get firebaseReady => AuthService.firebaseReady;
 
-  void startSignup({required UserRole role, required Map<String, dynamic> data}) {
+  Future<AuthResult> startSignup({required UserRole role, required Map<String, dynamic> data, required String password}) async {
+    busy = true;
+    notifyListeners();
     pendingRole = role;
     pendingSignup = data;
-    pendingCode = generateCode();
-    pendingCodeEmail = data['email'] as String;
+    pendingPassword = password;
+    pendingCodeEmail = (data['email'] as String).trim();
+    final res = await _auth.sendSignupCode(role: role, data: data);
+    if (res.code != null) pendingCode = res.code;
+    lastAuthMessage = res.message;
+    busy = false;
     notifyListeners();
+    return res;
   }
 
-  bool verifyCode(String code) {
-    if (code.trim() == pendingCode) {
+  Future<AuthResult> verifyCode(String code) async {
+    busy = true;
+    notifyListeners();
+    if (firebaseReady) {
+      final res = await _auth.verifyCodeAndCreateAccount(
+        email: pendingCodeEmail ?? '',
+        code: code,
+        password: pendingPassword ?? '',
+        pendingRole: pendingRole,
+        pendingData: pendingSignup,
+      );
+      if (res.ok && res.user != null) {
+        currentUser = res.user;
+        await _startChatSync();
+      }
+      lastAuthMessage = res.message;
+      busy = false;
+      notifyListeners();
+      return res;
+    }
+
+    // Demo fallback
+    final ok = code.trim() == (pendingCode ?? '');
+    if (ok) {
       currentUser = EtchUser(
+        id: 'local_${DateTime.now().millisecondsSinceEpoch}',
         role: pendingRole,
         name: (pendingSignup['name'] ?? '') as String,
         phone: (pendingSignup['phone'] ?? '') as String,
         email: (pendingSignup['email'] ?? '') as String,
+        username: pendingSignup['username'] as String?,
         school: pendingSignup['school'] as String?,
         level: pendingSignup['level'] as String?,
         interests: (pendingSignup['interests'] as List<String>?) ?? const [],
@@ -103,39 +142,130 @@ class AppState extends ChangeNotifier {
         bio: pendingSignup['bio'] as String?,
         verified: true,
       );
-      notifyListeners();
-      return true;
+      lastAuthMessage = 'Account created (demo).';
+    } else {
+      lastAuthMessage = 'Incorrect code.';
     }
-    return false;
+    busy = false;
+    notifyListeners();
+    return AuthResult(ok: ok, message: lastAuthMessage, user: currentUser);
   }
 
-  bool login({required String email, required String password}) {
-    // Demo login: accepts any non-empty credentials and creates a demo student.
-    if (email.trim().isEmpty || password.trim().isEmpty) return false;
+  Future<AuthResult> resendCode() async {
+    if (pendingSignup.isEmpty || pendingCodeEmail == null) {
+      return const AuthResult(ok: false, message: 'No signup in progress.');
+    }
+    return startSignup(role: pendingRole, data: pendingSignup, password: pendingPassword ?? '');
+  }
+
+  Future<AuthResult> login({required String email, required String password}) async {
+    busy = true;
+    notifyListeners();
+    if (firebaseReady) {
+      final res = await _auth.login(email: email, password: password);
+      if (res.ok && res.user != null) {
+        currentUser = res.user;
+        await _startChatSync();
+      } else if (res.ok && res.user == null) {
+        // Auth succeeded but no profile doc - create a minimal one.
+        currentUser = EtchUser(
+          id: _auth.auth.currentUser?.uid,
+          role: pendingRole,
+          name: email.split('@').first,
+          phone: '',
+          email: email.trim(),
+          verified: true,
+        );
+      }
+      lastAuthMessage = res.message;
+      busy = false;
+      notifyListeners();
+      return res;
+    }
+
+    // Demo login
+    if (email.trim().isEmpty || password.trim().isEmpty) {
+      busy = false;
+      notifyListeners();
+      return const AuthResult(ok: false, message: 'Enter your email and password to continue.');
+    }
     currentUser = EtchUser(
+      id: 'local_${email.trim().toLowerCase()}',
       role: pendingRole,
       name: email.split('@').first.replaceAll('.', ' ').trim().isEmpty ? 'Etch User' : _title(email.split('@').first.replaceAll('.', ' ')),
       phone: '',
       email: email.trim(),
       verified: true,
     );
+    busy = false;
     notifyListeners();
-    return true;
+    return AuthResult(ok: true, user: currentUser);
   }
 
-  void logout() {
+  Future<void> logout() async {
+    await _threadsSub?.cancel();
+    for (final s in _messageSubs.values) {
+      await s.cancel();
+    }
+    _messageSubs.clear();
+    await _auth.signOut();
     currentUser = null;
     pendingCode = null;
     pendingSignup = {};
+    pendingPassword = null;
     notifyListeners();
   }
 
-  void sendMessage(String threadId, String text) {
+  Future<void> _startChatSync() async {
+    final uid = currentUser?.id;
+    if (uid == null || !firebaseReady) return;
+    await _threadsSub?.cancel();
+    _threadsSub = _chat.watchThreads(uid).listen((remote) {
+      if (remote.isNotEmpty) {
+        threads
+          ..clear()
+          ..addAll(remote);
+        notifyListeners();
+      }
+    });
+  }
+
+  void watchMessages(String threadId) {
+    final uid = currentUser?.id;
+    if (uid == null || !firebaseReady || _messageSubs.containsKey(threadId)) return;
+    _messageSubs[threadId] = _chat.watchMessages(threadId).listen((msgs) {
+      final index = threads.indexWhere((t) => t.id == threadId);
+      if (index == -1) return;
+      final t = threads[index];
+      threads[index] = ChatThread(
+        id: t.id,
+        name: t.name,
+        roleLabel: t.roleLabel,
+        lastMessage: t.lastMessage,
+        time: t.time,
+        unread: t.unread,
+        online: t.online,
+        messages: msgs.map((m) => ChatMessage(id: m.id, text: m.text, fromMe: m.senderId == uid, time: m.time, status: m.status, senderId: m.senderId)).toList(),
+        isClass: t.isClass,
+        memberIds: t.memberIds,
+      );
+      notifyListeners();
+    });
+  }
+
+  Future<void> sendMessage(String threadId, String text) async {
     final index = threads.indexWhere((t) => t.id == threadId);
     if (index == -1) return;
     final t = threads[index];
-    final now = TimeOfDay.now();
+    final now = DateTime.now();
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+
+    if (firebaseReady && currentUser?.id != null && !threadId.startsWith('local_') && !threadId.startsWith('c')) {
+      await _chat.sendMessage(threadId: threadId, senderId: currentUser!.id!, text: text);
+      return;
+    }
+
+    // local/demo
     final msg = ChatMessage(id: 'm${DateTime.now().millisecondsSinceEpoch}', text: text, fromMe: true, time: time, status: MessageStatus.sent);
     threads[index] = ChatThread(
       id: t.id,
@@ -147,6 +277,7 @@ class AppState extends ChangeNotifier {
       online: t.online,
       messages: [...t.messages, msg],
       isClass: t.isClass,
+      memberIds: t.memberIds,
     );
     notifyListeners();
   }
@@ -166,6 +297,7 @@ class AppState extends ChangeNotifier {
       online: t.online,
       messages: t.messages,
       isClass: t.isClass,
+      memberIds: t.memberIds,
     );
     notifyListeners();
   }
